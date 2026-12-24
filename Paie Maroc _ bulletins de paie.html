@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Paie Maroc : bulletins de paie</title>
+<meta name="claude:search" content="Application de préparation de bulletins de paie marocains. On saisit les salariés, le salaire et les heures supplémentaires, puis elle calcule CNSS, AMO, IR 2026 ou 2027, net à payer et charges patronales. Présentation sobre de registre comptable.">
+<style>
+:root{--bg:#eef2f1;--card:#fff;--ink:#12262b;--soft:#566b70;--line:#c9d5d3;--acc:#0b6b5d;--warn:#a2461b;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0f1b1e;--card:#172629;--ink:#e3eeec;--soft:#9bb1b4;--line:#2f464a;--acc:#53c2ae;--warn:#f0a077;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0f1b1e;--card:#172629;--ink:#e3eeec;--soft:#9bb1b4;--line:#2f464a;--acc:#53c2ae;--warn:#f0a077;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+main{max-width:1080px;margin:auto;padding:16px;display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));align-items:start}
+h1{grid-column:1/-1;margin:0;font-size:1.5rem}h2{font-size:1.05rem;margin:0 0 10px}
+section{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:16px;min-width:0}
+.f{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}label{font-size:.82rem;color:var(--soft);display:block}
+input,select,button{font:inherit;width:100%;padding:7px;border:1px solid var(--line);border-radius:4px;background:var(--card);color:var(--ink)}
+button{width:auto;cursor:pointer;border-color:var(--acc);color:var(--acc)}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{padding:5px 4px;border-bottom:1px solid var(--line);text-align:right}td:first-child,th:first-child{text-align:left}
+.tot td{font-weight:700}.net{font-size:1.5rem;color:var(--acc);border-top:3px double var(--acc);padding-top:8px;display:flex;justify-content:space-between;margin:10px 0}
+.warn{color:var(--warn)}small{color:var(--soft)}.row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.row select{flex:1;min-width:140px}
+@media print{body{background:#fff}.no,h1{display:none}main{display:block}section{border:0}:root{--ink:#000;--card:#fff;--soft:#333;--acc:#000;--line:#999}}
+</style></head><body>
+<main>
+<h1>Paie Maroc</h1>
+<section class="no">
+<h2>Salarié et période</h2>
+<div class="row"><select id="list" aria-label="Salarié enregistré"></select><button id="new">Nouveau</button><button id="save">Enregistrer</button><button id="del">Supprimer</button></div>
+<div class="row"><button id="pdf">Enregistrer ce BP en PDF</button><button id="all">PDF de tous les salariés</button></div>
+<div class="row"><button id="tpl">Modèle Excel</button><button id="imp">Importer un Excel</button><input type="file" id="file" accept=".xlsx" hidden></div>
+<p id="msg" role="status"></p>
+<div class="f" id="form"></div>
+<small>Les données restent dans ce navigateur. Elles ne sont ni partagées ni sauvegardées ailleurs.</small>
+</section>
+<section>
+<h2 id="titre">Bulletin de paie</h2>
+<div id="err" class="warn no" role="alert"></div><div id="bp" style="overflow-x:auto"></div><details><summary>Détail du calcul et charges patronales</summary><div id="detail"></div></details>
+</section>
+<section class="no" style="grid-column:1/-1"><h2>Réglementation des primes et indemnités</h2>
+<p><small>Résumés au 24/12/2026, à vérifier dans les textes officiels. SMIG horaire : 17,92 DH. Au-delà du plafond, ou si une condition manque, les sommes sont soumises. La loi de finances 2027 restreint l’exonération IR de l’article 57-1° aux frais effectifs et justifiés à une date ultérieure (2030 ou 2031 selon les sources consultées).</small></p>
+<div id="regl"></div>
+<p><a href="https://www.tax.gov.ma/wps/wcm/connect/08712531-1e81-4e28-a38b-2bd9edf8e09e/CGI+2026+FR.pdf?MOD=AJPERES" target="_blank" rel="noopener">Code général des impôts 2026 (DGI), dernière version consolidée trouvée le 24/12/2026</a><br><a href="https://www.sgg.gov.ma/BO/AR/3111/2026/BO_7568-bis_Ar.pdf" target="_blank" rel="noopener">Loi de finances 2027, Bulletin officiel n° 7568-bis (en arabe)</a><br>
+<a href="https://adala.justice.gov.ma/api/uploads/2026/06/19/%D9%82%D8%B1%D8%A7%D8%B1%20%D9%84%D9%88%D8%B2%D9%8A%D8%B1%D8%A9%20%D8%A7%D9%84%D8%A7%D9%82%D8%AA%D8%B5%D8%A7%D8%AF%20%D9%88%D8%A7%D9%84%D9%85%D8%A7%D9%84%D9%8A%D8%A9%20%D8%B1%D9%82%D9%85%201314.25%20%D8%A8%D8%AA%D8%AD%D8%AF%D9%8A%D8%AF%20%D8%B9%D9%86%D8%A7%D8%B5%D8%B1%20%D8%A7%D9%84%D8%A3%D8%AC%D8%B1%20%D9%88%D8%A7%D9%84%D8%AA%D8%B9%D9%88%D9%8A%D8%B6%D8%A7%D8%AA-1781858732774.pdf" target="_blank" rel="noopener">Arrêté n° 1314-25, texte en arabe (Adala)</a></p></section>
+<section class="no" style="grid-column:1/-1"><details><summary><b>Trouver le salaire de base à partir du net</b></summary>
+<label>Net souhaité (DH, avant avances)<input id="cible" type="number" min="0" step="any"></label>
+<p><small>Cochez les indemnités à ajouter au plafond exonéré (CNSS et IR). Sans coche, les montants saisis sont conservés.</small></p>
+<div id="chk"></div><p><button id="solve">Trouver le salaire de base</button></p><p id="res" role="status"></p>
+</details></section>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<script>
+const now='2027-01';
+const S=17.92,A='Arrêté 1314-25, annexe',D='CGI art. 57-1° et note DGI du 13/03/2017';
+// clé, libellé, plafond CNSS, plafond IR, règle CNSS, règle IR, conditions, texte
+const fx=v=>()=>v,R=[
+['tru','Transport urbain',fx(500),fx(500),'500 DH/mois','500 DH/mois','Domicile à 2 km au moins, sans transport employeur ni voiture de service.',A+' art. 3 ; '+D],
+['trh','Transport hors périmètre urbain',fx(750),fx(750),'750 DH/mois','750 DH/mois','Lieu de travail hors périmètre urbain, mêmes conditions.',A+' art. 3 ; '+D],
+['pan','Prime de panier',c=>2*S*c.j,c=>2*S*c.j,'2 SMIG horaires par jour travaillé','Même plafond','Pas de cumul avec les titres-restaurant ni la cantine.',A+' art. 12 ; '+D],
+['tit','Titres-restaurant',c=>2*S*c.j,c=>Math.min(40*c.j,.2*c.brut),'2 SMIG horaires par jour','40 DH/jour, max. 20 % du salaire brut imposable','Pour la CNSS, accordés à tous les salariés.',A+' art. 13 ; CGI art. 57-13°'],
+['rep','Représentation',c=>.1*c.base,c=>.1*c.base,'10 % du salaire de base','10 % du salaire de base','Fonctions de direction (agents commerciaux admis par la CNSS).',A+' art. 9 ; '+D],
+['cai','Indemnité de caisse',c=>14*S*c.j/26,fx(190),'14 SMIG horaires pour 26 jours','190 DH/mois','Salariés qui manipulent des espèces.',A+' ; '+D],
+['sal','Prime de salissure',c=>14*S*c.j/26,fx(210),'14 SMIG horaires pour 26 jours','210 DH/mois','Travaux salissants.',A+' ; '+D],
+['lai','Indemnité de lait',c=>11*S*c.j/26,fx(150),'11 SMIG horaires pour 26 jours','150 DH/mois','Exposition à des produits toxiques.',A+' ; '+D],
+['out','Prime d’outillage',c=>7*S*c.j/26,fx(100),'7 SMIG horaires pour 26 jours','100 DH/mois','Salarié utilisant ses propres outils.',A+' ; '+D],
+['tou','Prime de tournée',fx(1500),fx(1500),'1 500 DH/mois','1 500 DH/mois','Représentants et agents itinérants, rayon de 50 km.',A+' art. 4 ; '+D],
+['fdp','Déplacement forfaitaire',c=>Math.min(c.base,5000),c=>Math.min(c.base,5000),'100 % du salaire de base, max. 5 000 DH/mois','Même plafond','Fonction imposant des déplacements réguliers (représentants, agents commerciaux) ; couvre transport, repas et hébergement.',A+' ; '+D],
+['km','Indemnité kilométrique',c=>3*c.km,c=>3*c.km,'3 DH par km','3 DH par km','Véhicule personnel, ordre de mission écrit.',A+' ; '+D]];
+const F=[['soc','Société','text',''],['ice','N° affiliation CNSS employeur','text',''],['mois','Mois de paie','month',now],['nom','Nom et prénom','text',''],['mat','Matricule','text',''],['poste','Fonction','text',''],['cnss','N° CNSS salarié','text',''],['emb','Date d’embauche','date',''],['nais','Date de naissance','date',''],['adr','Adresse','text',''],['sit','Situation familiale','text',''],['cin','N° CIN','text',''],['cimrn','N° CIMR','text',''],['dep','Département','text',''],['sect','Section','text',''],['cat','Catégorie','text',''],['paie','Date de paie','date',''],['mode','Mode de règlement','text','Espèce'],['hrs','Heures du mois','number','191'],['base','Salaire de base (DH)','number',6000],['h25','Heures sup. +25 %','number',0],['h50','Heures sup. +50 %','number',0],['h100','Heures sup. +100 %','number',0],['prime','Primes imposables','number',0],['jrs','Jours travaillés','number',26],['tru',R.find(r=>r[0]=='tru')[1]+' versé (DH)','number',0],['trh',R.find(r=>r[0]=='trh')[1]+' versé (DH)','number',0],['pan',R.find(r=>r[0]=='pan')[1]+' versé (DH)','number',0],['tit',R.find(r=>r[0]=='tit')[1]+' versé (DH)','number',0],['rep',R.find(r=>r[0]=='rep')[1]+' versé (DH)','number',0],['cai',R.find(r=>r[0]=='cai')[1]+' versé (DH)','number',0],['sal',R.find(r=>r[0]=='sal')[1]+' versé (DH)','number',0],['lai',R.find(r=>r[0]=='lai')[1]+' versé (DH)','number',0],['out',R.find(r=>r[0]=='out')[1]+' versé (DH)','number',0],['tou',R.find(r=>r[0]=='tou')[1]+' versé (DH)','number',0],['fdp','Déplacement forfaitaire versé (DH)','number',0],['km',R.find(r=>r[0]=='km')[1]+' versé (DH)','number',0],['nkm','Kilomètres parcourus','number',0],['exo','Frais réels sur justificatifs (DH)','number',0],['pers','Personnes à charge (max. 6)','number',0],['cimr','CIMR salarié (%)','number',0],['av','Avances à retenir','number',0],['at','Accident du travail employeur (%)','number',0],['pj','Cumul jours (mois précédents)','number',0],['ph','Cumul heures (mois précédents)','number',0],['pbi','Cumul brut imposable (mois précédents)','number',0],['pni','Cumul base imposable (mois précédents)','number',0],['pre','Cumul retenues sociales (mois précédents)','number',0],['pde','Cumul déductions (mois précédents)','number',0],['pir','Cumul IR (mois précédents)','number',0]];
+const $=i=>document.getElementById(i);
+$('form').innerHTML=F.map(([k,l,t,d])=>`<label>${l}<input id="${k}" type="${t}" value="${d}"${t=='number'?' min="0" step="any"':''}></label>`).join('');
+let db=[],cur=-1,asked=false;
+try{db=JSON.parse(localStorage.getItem('paie'))||[]}catch(e){}
+const store=()=>{try{localStorage.setItem('paie',JSON.stringify(db));return true}catch(e){return false}};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const n=k=>Math.max(0,parseFloat($(k).value)||0);
+const m=x=>x.toLocaleString('fr-MA',{minimumFractionDigits:2,maximumFractionDigits:2});
+const B={2026:[[40000,0],[60000,.1],[80000,.2],[100000,.3],[180000,.34],[1e12,.37]],2027:[[60000,0],[80000,.1],[100000,.2],[180000,.34],[1e12,.37]]};
+function impot(r,y){let s=0,p=0;for(const[h,t]of B[y]){if(r>p)s+=(Math.min(r,h)-p)*t;p=h}return s}
+let SHEET=[];
+function calc(){
+ const [y,mo]=($('mois').value||now).split('-').map(Number),an=y<=2026?2026:2027;
+ let anc=0;if($('emb').value){const[a,b,j]=$('emb').value.split('-').map(Number);anc=Math.floor(((y-a)*12+mo-b-(j>1?1:0))/12)}
+ const ta=anc>=25?.25:anc>=20?.2:anc>=12?.15:anc>=5?.1:anc>=2?.05:0;
+ const base=n('base'),pa=base*ta,h=(base+pa)/191,hs=h*(n('h25')*1.25+n('h50')*1.5+n('h100')*2);
+ const sal=base+pa+hs+n('prime'),c={base,brut:sal,j:Math.min(n('jrs'),26),km:n('nkm')};
+ const ind=R.filter(r=>n(r[0])).map(r=>{const v=n(r[0]),no=r[0]=='pan'&&n('tit');return{l:r[1],v,c:no?0:Math.min(v,r[2](c)),i:no?0:Math.min(v,r[3](c))}});
+ const tv=ind.reduce((a,x)=>a+x.v,0),sc=sal+ind.reduce((a,x)=>a+x.v-x.c,0),si=sal+ind.reduce((a,x)=>a+x.v-x.i,0),brut=sal+tv+n('exo');
+ const cnss=Math.min(sc,6000)*.0448,amo=sc*.0226,cimr=si*n('cimr')/100;
+ const taux=an==2026?(si*12<=78000?.35:.25):.45,fp=an==2026&&taux==.35?si*taux:Math.min(si*taux,35000/12);
+ const rni=Math.max(0,si-fp-cnss-amo-cimr),irb=impot(rni*12,an)/12,ch=Math.min(Math.floor(n('pers')),6)*(y<=2025?500:y==2026?600:700)/12,ir=Math.max(0,irb-ch);
+ const ret=cnss+amo+cimr+ir+n('av'),net=brut-ret;
+ const pat=[['CNSS prestations 8,98 % (plafond 6 000)',Math.min(sc,6000)*.0898],['Allocations familiales 6,40 %',sc*.064],['AMO 4,11 %',sc*.0411],['Formation professionnelle 1,60 %',sc*.016],['Accident du travail',sc*n('at')/100]];
+ const tp=pat.reduce((a,x)=>a+x[1],0);
+ const tr=(a,b,k='')=>`<tr class="${k}"><td>${a}</td><td>${b}</td></tr>`,l=(a,v)=>v?tr(a,m(v)):'';
+ $('titre').textContent=`Bulletin de paie ${String(mo).padStart(2,'0')}/${y}`;
+ $('detail').innerHTML=`<p><b>${esc($('soc').value||'Société')}</b> ${$('ice').value?'(CNSS '+esc($('ice').value)+')':''}<br>${esc($('nom').value||'Salarié')} ${esc($('poste').value)}<br><small>Matricule ${esc($('mat').value||'à saisir')}, CNSS ${esc($('cnss').value||'à saisir')}, embauche ${esc($('emb').value||'à saisir')}, ancienneté ${Math.max(0,anc)} an(s)</small></p>
+ ${base<3422.72?'<p class="warn">Salaire de base inférieur au SMIG à temps plein (3 422,72 DH). Vérifiez l’horaire.</p>':''}
+ ${n('pan')&&n('tit')?'<p class="warn">Panier et titres-restaurant ne se cumulent pas : le panier est soumis en entier.</p>':''}
+ ${y<2025||y>2027?'<p class="warn">Année hors barèmes : calcul fait avec ceux de '+an+'.</p>':''}
+ <table><tr><th>Gains</th><th>DH</th></tr>${tr('Salaire de base',m(base))}${l(`Prime d’ancienneté ${ta*100} %`,pa)}${l('Heures supplémentaires',hs)}${l('Primes imposables',n('prime'))}${ind.map(x=>tr(x.l,m(x.v))).join('')}${l('Frais réels justifiés',n('exo'))}${tr('Salaire brut',m(brut),'tot')}
+ <tr><th>Retenues</th><th></th></tr>${tr('CNSS 4,48 % (plafond 6 000)',m(cnss))}${tr('AMO 2,26 %',m(amo))}${l('CIMR',cimr)}${tr(`IR ${an}`,m(ir))}${l('Avances',n('av'))}${tr('Total des retenues',m(ret),'tot')}</table>
+ <div class="net"><span>Net à payer</span><b>${m(net)} DH</b></div>
+ ${ind.length?'<table><tr><th>Indemnité</th><th>Exonéré CNSS</th><th>Exonéré IR</th></tr>'+ind.map(x=>`<tr><td>${x.l}</td><td>${m(x.c)}</td><td>${m(x.i)}</td></tr>`).join('')+'</table>':''}
+ <p><small>Base CNSS et AMO ${m(sc)} DH, brut imposable ${m(si)} DH, frais professionnels ${m(fp)} DH, net imposable ${m(rni)} DH.</small></p>
+ <table><tr><th>Charges patronales</th><th>DH</th></tr>${pat.map(x=>tr(x[0],m(x[1]))).join('')}${tr('Total patronal',m(tp),'tot')}${tr('Coût total employeur',m(brut+tp),'tot')}</table>`;
+ // bulletin au format du modèle
+ const net2=Math.floor(net+1e-6),arr=net-net2,d=v=>v?v.split('-').reverse().join('/'):'';
+ const f=x=>x.toFixed(2).replace(/\B(?=(\d{3})+\.)/g,' '),g=x=>x?f(x):'';
+ const P=[],box=(x,y,w,h)=>P.push([x,y,w,h]),t=(x,y,v,z=8.5,al='l',b=0)=>P.push([x,y,String(v),z,al,b]);
+ const cell=(x,y,w,h,v,al='c',b=0,z=8.5)=>{box(x,y,w,h);t(al=='c'?x+w/2:al=='r'?x+w-4:x+4,y+h/2+3,v,z,al,b)};
+ t(31,47,$('soc').value||'Société',12,'l',1);t(31,81,'N° C.N.S.S. :  '+$('ice').value,8,'l',1);
+ cell(39,101,327,36,'Bulletin de paie','c',1,13);cell(366,101,167,19,'Période de paie','c',1,10);
+ cell(366,120,167,17,`du 01/${String(mo).padStart(2,'0')}/${y}  au ${new Date(y,mo,0).getDate()}/${String(mo).padStart(2,'0')}/${y}`);
+ const row=(y0,h,cols,vals,b)=>{let x=39;cols.forEach((w,i)=>{cell(x,y0,w,h,vals[i],'c',b,w<60||vals[i].length>24?7.5:8.5);x+=w})};
+ const W=[55,184,142,24,31,28,30];
+ row(137,17,W,['Matricule','Nom et prénom de l’employé','Fonction','Paie','Départ.','Sect.','Categ.']);
+ row(154,18,W,[$('mat').value,$('nom').value,$('poste').value,String(mo).padStart(2,'0'),$('dep').value,$('sect').value,$('cat').value],1);
+ cell(39,172,494,17,'Adresse :  '+$('adr').value,'l');
+ const V=[71,66,70,53,21,68,73,72];
+ row(189,17,V,['Naissance','Embauche','Paie','Sit. Famil.','CH','N° C.I.N','N° C.N.S.S','N° CIMR']);
+ row(206,20,V,[d($('nais').value),d($('emb').value),d($('paie').value),$('sit').value,String(Math.floor(n('pers'))),$('cin').value,$('cnss').value,$('cimrn').value]);
+ const X=[39,75,246,316,358,446,533],H=['Code','Libellé','Nbre ou Base','Taux','Gains','Retenues'];
+ H.forEach((v,i)=>{cell(X[i],226,X[i+1]-X[i],16,v,'c',1);box(X[i],242,X[i+1]-X[i],383)});
+ const code={tru:'032',trh:'033',pan:'040',tit:'041',rep:'031',cai:'042',sal:'043',lai:'044',out:'045',tou:'046',fdp:'048',km:'047'};
+ const L=[['001','APPOINTEMENTS  '+n('hrs')+' Hr',f(c.j),'',base],['010','PRIME D’ANCIENNETE',pa?f(base):'',pa?f(ta*100):'',pa],['020','HEURES SUPPLEMENTAIRES','','',hs],['025','PRIMES IMPOSABLES','','',n('prime')],
+  ...R.filter(r=>n(r[0])).map(r=>[code[r[0]],r[1].toUpperCase(),'','',n(r[0])]),['050','FRAIS REELS JUSTIFIES','','',n('exo')],['499','SALAIRE BRUT',f(brut),'',0],
+  ['550','C.N.S.S.',f(Math.min(sc,6000)),'4.480',0,cnss],['554','AMO',f(sc),'2.260',0,amo],['556','C.I.M.R.',f(si),f(n('cimr')),0,cimr],['560','IR / SALAIRES',f(rni),'',0,ir],['570','AVANCES','','',0,n('av')],['997','ARRONDIS','','',0,arr]]
+  .filter(x=>x[4]||x[5]>.004||['499','550','554','560'].includes(x[0]));
+ L.forEach((x,i)=>{const yy=258+i*13.4;t(46,yy,x[0]);t(78,yy,x[1]);t(312,yy,x[2],8.5,'r');t(354,yy,x[3],8.5,'r');t(442,yy,g(x[4]||0),8.5,'r');t(529,yy,x[5]>.004?f(x[5]):'',8.5,'r')});
+ const bills=[200,100,50,20,10,5,1];let reste=Math.max(0,net2);const nb=bills.map(v=>{const q=Math.floor(reste/v);reste-=q*v;return q?String(q):''});
+ const B7=[[102,23],[125,23],[148,22],[170,19],[189,18],[207,15],[222,14]];
+ cell(39,625,63,17,'Décompte','c',1);cell(39,642,63,17,'Monétaire','c',1);
+ B7.forEach(([x,w],i)=>{cell(x,625,w,17,String(bills[i]),'c',1);cell(x,642,w,17,nb[i])});
+ cell(236,625,55,17,'Mode Régl.','c',1);cell(236,642,55,17,$('mode').value);
+ cell(291,625,67,17,'Total','c',1);cell(358,625,88,17,f(brut),'r');cell(446,625,87,17,f(ret+arr),'r');
+ cell(291,642,67,17,'Cumul retenues','c',1,7.5);cell(358,642,88,17,'Cumul déductions','c',1,7.5);cell(446,642,87,17,'Cumul retenues IR','c',1,7.5);
+ const K=[[39,47,'Jours IR',String(n('pj')+c.j)],[86,45,'Hrs IR',String(n('ph')+n('hrs'))],[131,77,'Cumul brut impos.',f(n('pbi')+si)],[208,83,'Cumul base impos.',f(n('pni')+rni)]];
+ K.forEach(([x,w,a,v])=>{cell(x,659,w,18,a,'c',1,7.5);cell(x,677,w,17,v,'r')});
+ cell(291,659,67,18,f(n('pre')+cnss+amo+cimr),'r');cell(358,659,88,18,g(n('pde')+ch),'r');cell(446,659,87,18,g(n('pir')+ir),'r');
+ cell(291,677,67,17,'Net à Payer','c',1);cell(358,677,175,17,f(net2),'c',1,10);
+ SHEET=P;
+ $('err').innerHTML=ind.filter(x=>x.v-Math.min(x.c,x.i)>.005).map(x=>`<p><b>Erreur : plafond dépassé, ${x.l}.</b> Versé ${m(x.v)} DH. Excédent soumis à la CNSS : ${m(x.v-x.c)} DH (plafond ${m(x.c)}). Excédent soumis à l’IR : ${m(x.v-x.i)} DH (plafond ${m(x.i)}).</p>`).join('');
+ $('bp').innerHTML='<svg viewBox="25 30 520 672" style="width:100%;min-width:440px;background:#fff;font-family:Times New Roman,serif;fill:#000" role="img" aria-label="Bulletin de paie">'+P.map(p=>typeof p[2]=='number'?`<rect x="${p[0]}" y="${p[1]}" width="${p[2]}" height="${p[3]}" fill="none" stroke="#000" stroke-width=".7"/>`:`<text x="${p[0]}" y="${p[1]}" font-size="${p[3]}" font-weight="${p[5]?700:400}" text-anchor="${p[4]=='c'?'middle':p[4]=='r'?'end':'start'}">${esc(p[2])}</text>`).join('')+'</svg>';
+ return{net:net+n('av'),c}
+}
+function fill(){$('list').innerHTML='<option value="-1">Choisir un salarié</option>'+db.map((e,i)=>`<option value="${i}">${esc(e.nom)}</option>`).join('');$('list').value=cur}
+$('form').oninput=calc;
+$('list').onchange=()=>{cur=+$('list').value;if(db[cur])load(db[cur]);$('msg').textContent='';calc()};
+$('new').onclick=()=>{cur=-1;F.forEach(([k,,,d])=>{if(!['soc','ice','mois'].includes(k))$(k).value=d});fill();calc()};
+$('save').onclick=()=>{if(!$('nom').value.trim()){$('msg').textContent='Saisissez le nom du salarié avant d’enregistrer.';return}const e={};F.forEach(([k])=>e[k]=$(k).value);if(cur<0)cur=db.push(e)-1;else db[cur]=e;$('msg').textContent=store()?'Salarié enregistré.':'Ce navigateur refuse l’enregistrement.';fill()};
+$('del').onclick=()=>{if(cur<0)return;if(!asked){asked=true;$('del').textContent='Confirmer';return}db.splice(cur,1);cur=-1;asked=false;$('del').textContent='Supprimer';store();fill()};
+$('list').addEventListener('change',()=>{asked=false;$('del').textContent='Supprimer'});
+
+const say=t=>$('msg').textContent=t;
+const dl=window.claude?.use?window.claude.use('downloads'):Promise.resolve(null);
+async function saveFile(filename,data){
+ try{const d=await dl;if(d)await d.save({filename,data});else{const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;a.click()}}
+ catch(e){say('Le fichier n’a pas été enregistré. Réessayez et acceptez le téléchargement.')}
+}
+const clean=t=>t.replace(/[\u00a0\u202f]/g,' ');
+function page(doc){
+ const k=.3629;doc.setLineWidth(.2);
+ for(const p of SHEET){if(typeof p[2]=='number'){doc.rect(p[0]*k,p[1]*k,p[2]*k,p[3]*k);continue}
+  doc.setFont('times',p[5]?'bold':'normal');doc.setFontSize(p[3]*1.028);doc.text(clean(p[2]),p[0]*k,p[1]*k,{align:p[4]=='c'?'center':p[4]=='r'?'right':'left'})}
+}
+const snap=()=>Object.fromEntries(F.map(([k])=>[k,$(k).value]));
+const load=e=>F.forEach(([k,,,d])=>{if(k!='mois')$(k).value=e[k]??d});
+const newPdf=()=>new window.jspdf.jsPDF();
+const file=t=>t.replace(/[\\/:*?"<>|]+/g,'').trim().replace(/\s+/g,'_');
+$('pdf').onclick=()=>{if(!window.jspdf)return say('Module PDF non chargé. Rechargez la page.');const d=newPdf();page(d);saveFile(file(`BP_${$('nom').value||'salarie'}_${$('mois').value}`)+'.pdf',d.output('blob'))};
+$('all').onclick=()=>{if(!window.jspdf)return say('Module PDF non chargé. Rechargez la page.');if(!db.length)return say('Aucun salarié enregistré. Importez un Excel ou enregistrez une fiche.');
+ const keep=snap(),d=newPdf();db.forEach((e,i)=>{if(i)d.addPage();load(e);calc();page(d)});load(keep);calc();saveFile(`BP_tous_${$('mois').value}.pdf`,d.output('blob'))};
+const cols=F.filter(f=>f[0]!='mois');
+$('tpl').onclick=async()=>{if(!window.ExcelJS)return say('Module Excel non chargé. Rechargez la page.');const w=new ExcelJS.Workbook(),ws=w.addWorksheet('Salariés');
+ ws.columns=cols.map(([k,l,t])=>({header:l,width:Math.max(16,l.length+2),style:t=='text'?{numFmt:'@'}:t=='date'?{numFmt:'dd/mm/yyyy'}:{}}));ws.getRow(1).font={bold:true};
+ saveFile('modele_salaries.xlsx',new Blob([await w.xlsx.writeBuffer()],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}))};
+$('imp').onclick=()=>$('file').click();
+$('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;
+ try{const w=new ExcelJS.Workbook();await w.xlsx.load(await f.arrayBuffer());const ws=w.worksheets[0];
+  const at={};ws.getRow(1).eachCell((c,i)=>{const col=cols.find(x=>x[1]==c.text.trim());if(col)at[i]=col});
+  if(!Object.values(at).some(c=>c[0]=='nom'))return say('Colonne « Nom et prénom » introuvable. Partez du modèle Excel.');
+  let add=0,upd=0;const bad=[],next=db.map(e=>({...e}));
+  ws.eachRow((row,r)=>{if(r==1)return;const e={};let err='';
+   for(const i in at){const[k,l,t]=at[i],c=row.getCell(+i);let v=c.value;if(v&&typeof v=='object'&&'result'in v)v=v.result;if(v==null||v==='')continue;
+    if(t=='number'){const x=typeof v=='number'?v:Number(String(v).replace(/\s/g,'').replace(',','.'));if(!(x>=0))err=l;v=String(x)}
+    else if(t=='date'){if(v instanceof Date)v=v.toISOString().slice(0,10);else{const p=String(v).trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);if(p)v=`${p[3]}-${p[2].padStart(2,'0')}-${p[1].padStart(2,'0')}`;else if(!/^\d{4}-\d\d-\d\d$/.test(v))err=l}}
+    else v=c.text.trim();
+    e[k]=v}
+   if(!e.nom&&!err)return;
+   if(err||!e.nom)return bad.push(`ligne ${r} (${err||'nom manquant'})`);
+   const j=next.findIndex(x=>e.mat&&x.mat?x.mat==e.mat:x.nom==e.nom);
+   if(j<0){next.push({...Object.fromEntries(cols.map(([k,,,d])=>[k,String(d)])),...e});add++}else{Object.assign(next[j],e);upd++}});
+  db=next;cur=-1;const ok=store();fill();
+  say(`${add} ajouté(s), ${upd} mis à jour.`+(bad.length?' Lignes ignorées : '+bad.join(', ')+'.':'')+(ok?'':' Enregistrement refusé par le navigateur.'));
+ }catch(e){say('Fichier illisible. Utilisez un fichier .xlsx basé sur le modèle.')}
+ $('file').value=''};
+$('regl').innerHTML=R.map(r=>`<details><summary><b>${r[1]}</b></summary><p>CNSS : ${r[4]}.<br>IR : ${r[5]}.<br>${r[6]}<br><small>Texte : ${r[7]}.</small></p></details>`).join('');
+const OPT=['tru','trh','pan','tit','rep','cai','sal','lai','out','tou','fdp'];
+$('chk').innerHTML=OPT.map(k=>`<label><input type="checkbox" value="${k}" style="width:auto"> ${R.find(r=>r[0]==k)[1]}</label>`).join('');
+$('solve').onclick=()=>{const goal=n('cible'),ks=[...$('chk').querySelectorAll(':checked')].map(x=>x.value);
+ if(!goal)return $('res').textContent='Saisissez le net souhaité.';
+ if(ks.includes('pan')&&ks.includes('tit'))return $('res').textContent='Choisissez le panier ou les titres-restaurant, pas les deux.';
+ if(ks.includes('tru')&&ks.includes('trh'))return $('res').textContent='Choisissez un seul transport.';
+ const keep=snap();
+ const at=b=>{$('base').value=b;let r=calc();if(ks.length){for(let t=0;t<2;t++){ks.forEach(k=>{const x=R.find(y=>y[0]==k);$(k).value=Math.floor(Math.min(x[2](r.c),x[3](r.c))*100)/100});r=calc()}}return r.net};
+ let lo=0,hi=goal*3+1000;for(let i=0;i<50;i++){const md=(lo+hi)/2;at(md)<goal?lo=md:hi=md}
+ const b=Math.ceil(hi*100)/100,got=at(b);
+ if(Math.abs(got-goal)>1){load(keep);calc();return $('res').textContent='Aucun salaire de base ne donne ce net avec ces montants (net trop bas ou saut de barème).'}
+ $('res').textContent=`Salaire de base : ${m(b)} DH. Net obtenu : ${m(got)} DH.`};
+fill();calc();
+</script></body></html>
